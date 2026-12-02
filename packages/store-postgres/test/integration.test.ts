@@ -1,7 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { runStoreConformance } from '@thoughtminers/agent-runtime-core';
-import { createPostgresStore, type SimpleAgentDb } from '../dist/index.js';
+import { runStoreConformance, runTraceStoreConformance } from '@thoughtminers/agent-runtime-core';
+import {
+  createPostgresStore,
+  createPostgresTraceStore,
+  type SimpleAgentDb,
+} from '../dist/index.js';
 
 /**
  * Env-gated integration test against a real Postgres.
@@ -22,6 +26,8 @@ test(
     try {
       const store = createPostgresStore(prisma as unknown as SimpleAgentDb);
       await runStoreConformance(store);
+      const db = prisma as unknown as SimpleAgentDb;
+      await runTraceStoreConformance(createPostgresTraceStore(db.simpleAgentTrace));
 
       // Concurrency idempotency race: same externalMessageId inserted twice
       // in parallel must yield exactly one row.

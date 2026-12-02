@@ -69,3 +69,35 @@ export const terminalHook: PostHook = {
 // The guarantee is behavioral instead: the harness IGNORES an async hook's
 // return value entirely (see hooks.ts fireAsyncStep) — an async "halt" is a
 // no-op by construction, verified at runtime in hooks.test.ts.
+
+// ── Store kinds: a trace store has no transcript, and can't pass as one ───
+import {
+  createInMemoryStore,
+  createInMemoryTraceStore,
+  runStoreConformance,
+  runTraceStoreConformance,
+  type ConversationStore,
+} from '../dist/index.js';
+
+const traceStore = createInMemoryTraceStore();
+const transcriptStore = createInMemoryStore();
+// @ts-expect-error — a trace store has no appendMessage to call
+void traceStore.appendMessage({
+  conversationId: 'c',
+  role: 'user',
+  content: 'x',
+  externalMessageId: null,
+});
+// @ts-expect-error — the transcript conformance suite rejects a trace store
+void runStoreConformance(traceStore);
+// @ts-expect-error — a transcript store is not a TraceStore
+void runTraceStoreConformance(transcriptStore);
+// A transcript store's appendMessage is callable without a non-null assertion.
+void transcriptStore.appendMessage({
+  conversationId: 'c',
+  role: 'user',
+  content: 'x',
+  externalMessageId: null,
+});
+// Both kinds are agent stores.
+export const stores: ConversationStore[] = [traceStore, transcriptStore];

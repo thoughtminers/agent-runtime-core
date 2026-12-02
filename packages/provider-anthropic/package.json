@@ -1,6 +1,6 @@
 {
   "name": "@thoughtminers/agent-runtime-anthropic",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Anthropic (Claude) provider adapter for @thoughtminers/agent-runtime-core.",
   "license": "MIT",
   "repository": {

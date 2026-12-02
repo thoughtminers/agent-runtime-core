@@ -1,7 +1,8 @@
 import { test } from 'node:test';
-import { runStoreConformance } from '@thoughtminers/agent-runtime-core';
+import { runStoreConformance, runTraceStoreConformance } from '@thoughtminers/agent-runtime-core';
 import {
   createPostgresStore,
+  createPostgresTraceStore,
   type MessageRow,
   type SimpleAgentDb,
   type TraceRow,
@@ -27,10 +28,11 @@ const createFakeDb = (): SimpleAgentDb => {
             m.conversationId === where.conversationId &&
             m.externalMessageId === where.externalMessageId
         ) ?? null,
-      findMany: async ({ where, take }) => {
+      findMany: async ({ where, orderBy, take }) => {
+        const dir = orderBy.createdAt === 'asc' ? 1 : -1;
         const rows = messages
           .filter((m) => m.conversationId === where.conversationId)
-          .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
+          .sort((a, b) => dir * (a.createdAt.getTime() - b.createdAt.getTime()));
         return take !== undefined ? rows.slice(0, take) : rows;
       },
       create: async ({ data }) => {
@@ -52,16 +54,36 @@ const createFakeDb = (): SimpleAgentDb => {
       },
     },
     simpleAgentTrace: {
-      findMany: async ({ where, take }) => {
+      findFirst: async ({ where }) =>
+        trace.find(
+          (t) =>
+            t.conversationId === where.conversationId &&
+            t.externalMessageId === where.externalMessageId
+        ) ?? null,
+      findMany: async ({ where, orderBy, take }) => {
+        const dir = orderBy.createdAt === 'asc' ? 1 : -1;
         const rows = trace
           .filter((t) => t.conversationId === where.conversationId)
-          .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
+          .sort((a, b) => dir * (a.createdAt.getTime() - b.createdAt.getTime()));
         return take !== undefined ? rows.slice(0, take) : rows;
       },
       create: async ({ data }) => {
+        if (
+          data.externalMessageId !== null &&
+          trace.some(
+            (t) =>
+              t.conversationId === data.conversationId &&
+              t.externalMessageId === data.externalMessageId
+          )
+        ) {
+          const err = new Error('Unique constraint failed') as Error & { code: string };
+          err.code = 'P2002';
+          throw err;
+        }
         const row: TraceRow = {
           toolCalls: null,
           usage: null,
+          failed: false,
           ...data,
           createdAt: nextDate(),
         };
@@ -70,7 +92,7 @@ const createFakeDb = (): SimpleAgentDb => {
       },
       updateMany: async ({ where, data }) => {
         for (const row of trace) {
-          if (row.runId === where.runId) row.interrupted = data.interrupted;
+          if (row.runId === where.runId) Object.assign(row, data);
         }
         return { count: 0 };
       },
@@ -80,4 +102,8 @@ const createFakeDb = (): SimpleAgentDb => {
 
 test('postgres adapter (fake db) passes the ConversationStore conformance suite', async () => {
   await runStoreConformance(createPostgresStore(createFakeDb()));
+});
+
+test('postgres trace store (fake db) passes the trace store conformance suite', async () => {
+  await runTraceStoreConformance(createPostgresTraceStore(createFakeDb().simpleAgentTrace));
 });

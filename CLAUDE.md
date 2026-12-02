@@ -93,10 +93,17 @@ a config flag for this.
 Overflow beyond that goes to the optional tier-2 `summarizer`. Budget = window − system − output
 reservation − tool schemas − 10% safety margin, with a deliberately cheap chars/4 estimator.
 
-**Two-table storage** (`ConversationStore`): `messages` = what the human saw (with an idempotency
-key on `externalMessageId`); `messages_llm` = the append-only trace of what the model did (runId,
-tool calls + results, usage, latency). Only the `interrupted` flag is ever mutated.
-`runStoreConformance()` is the executable spec — **any new store adapter must pass it**.
+**Two-table storage** (`ConversationStore`): `messages_llm` = the append-only trace of what the
+model did (runId, tool calls + results, usage, latency; the user row carries the inbound
+`externalMessageId`); `messages` = what the human saw, idempotent on `externalMessageId`.
+Two store kinds, by type: `TranscriptStore` (both tables) and `TraceStore` (trace only, no
+`appendMessage`) for apps that keep their own record of the conversation. Both answer `seen()`
+from the trace. `appendTrace` is idempotent on `externalMessageId`, and the agent stops a run
+whose user row came back from another run (`done.duplicate`), so concurrent duplicates run once.
+A run that throws (not an abort) is marked `failed` and its key cleared, so the transport's retry
+runs again; replay skips failed rows. Only `interrupted`, `failed` and that key are ever mutated.
+`runStoreConformance()` (transcript) and `runTraceStoreConformance()` (trace only) are the
+executable spec — **any new store adapter must pass its kind's suite**.
 
 **Supersede concurrency**: `Lock.claim(conversationId)` aborts the in-flight run for that
 conversation so the newest message answers with the fullest context. The inbound message is

@@ -18,5 +18,13 @@ export type AgentEvent =
   | { type: 'tool_emit'; id: string; text: string }
   | { type: 'tool_end'; id: string; name: string; error?: string }
   | { type: 'turn_end'; turn: number; stopReason: StopReason; usage?: Usage }
-  | { type: 'done'; response: string; interrupted: boolean; halted: boolean; turns: number }
+  | {
+      type: 'done';
+      response: string;
+      interrupted: boolean;
+      halted: boolean;
+      turns: number;
+      /** Set when the message was already handled (a redelivery): nothing ran, send nothing. */
+      duplicate?: true;
+    }
   | { type: 'error'; message: string };

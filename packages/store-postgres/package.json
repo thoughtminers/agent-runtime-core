@@ -1,6 +1,6 @@
 {
   "name": "@thoughtminers/agent-runtime-postgres",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Postgres/Prisma ConversationStore adapter for @thoughtminers/agent-runtime-core (structural interface over your Prisma client).",
   "license": "MIT",
   "repository": {

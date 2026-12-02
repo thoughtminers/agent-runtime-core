@@ -1,7 +1,8 @@
-// Reference schema for @simple-agent/store-postgres.
+// Reference schema for @thoughtminers/agent-runtime-postgres.
 //
 // COPY the two models below into your application's Prisma schema (or drop
-// this file into your prisma/schema folder). The adapter takes YOUR generated
+// this file into your prisma/schema folder). For createPostgresTraceStore, copy
+// only SimpleAgentTrace. The adapter takes YOUR generated
 // client — it never owns a PrismaClient or a migration pipeline.
 //
 // The datasource/generator blocks exist so this file also works standalone
@@ -44,10 +45,17 @@ model SimpleAgentTrace {
   model          String?  @db.VarChar(128)
   usage          Json?    // { inputTokens, outputTokens, cache* }
   latencyMs      Int?     @map("latency_ms")
-  interrupted    Boolean  @default(false)
-  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  // The inbound message's transport id, on the user row of the run it started: the
+  // idempotency key. Set to null when the run fails, so a redelivery runs again.
+  externalMessageId String?  @map("external_message_id")
+  interrupted       Boolean  @default(false)
+  failed            Boolean  @default(false)
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
   @@index([conversationId, createdAt])
+  // One run per inbound message: a duplicate delivery converges on the first run's row.
+  // NULLs are distinct in Postgres, so assistant rows are unaffected.
+  @@unique([conversationId, externalMessageId])
   @@index([runId])
   @@map("simple_agent_messages_llm")
 }

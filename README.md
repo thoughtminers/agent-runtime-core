@@ -24,7 +24,7 @@ a small interface.
 | ---------------------------------------- | --------------------------------------------------------------------------- | ------------------------------------------------ |
 | `@thoughtminers/agent-runtime-core`      | Types, loop, hooks, context management, in-memory store/lock, mock provider | **none** (node builtins only — enforced by lint) |
 | `@thoughtminers/agent-runtime-anthropic` | Claude adapter (streaming, prompt caching, tool wire format)                | peer: `@anthropic-ai/sdk`                        |
-| `@thoughtminers/agent-runtime-postgres`  | Two-table Postgres store over **your** Prisma client                        | peer: `@prisma/client`                           |
+| `@thoughtminers/agent-runtime-postgres`  | Postgres store over **your** Prisma client (two-table or trace-only)        | peer: `@prisma/client`                           |
 | `examples/echo-bot`                      | REPL wiring every seam (private)                                            | —                                                |
 
 ## Quick taste
@@ -77,9 +77,11 @@ for await (const ev of agent.stream({ conversationId, text, ctx: { userId } })) 
   retroactively tunable, no migration. Pure `lazyload` tools persist a stub and
   re-execute at replay. Whole-run packing newest→oldest to a token budget, with
   an optional tier-2 summarizer on overflow.
-- **Two-table storage.** `messages` = what the human saw (with an idempotency
-  key); `messages_llm` = what the model actually did (runId, tool calls +
-  results, usage, latency). History feeds from the compacted replay.
+- **Two-table storage, transcript optional.** `messages_llm` = what the model
+  actually did (runId, tool calls + results, usage, latency; the run's user row
+  carries the idempotency key); `messages` = what the human saw, left out by an
+  app that keeps its own record of the conversation (a trace-only store).
+  History feeds from the compacted replay.
 - **Supersede concurrency.** `Lock.claim()` aborts the in-flight run for the
   same conversation; the newest message processes with the fullest context and
   the interrupted partial is persisted exactly as delivered.

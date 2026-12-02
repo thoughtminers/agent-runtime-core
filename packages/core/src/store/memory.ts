@@ -1,47 +1,93 @@
 import { randomUUID } from 'node:crypto';
 import type {
   ConversationHistory,
-  ConversationStore,
   MessageRecord,
   NewMessage,
   NewTrace,
   TraceRecord,
+  TraceStore,
+  TranscriptStore,
 } from '../types/store.js';
 
+const listOf = <T>(map: Map<string, T[]>, key: string): T[] => {
+  let list = map.get(key);
+  if (!list) {
+    list = [];
+    map.set(key, list);
+  }
+  return list;
+};
+
+// The trace half, shared by both in-memory stores.
+const createTrace = (now: () => number) => {
+  const trace = new Map<string, TraceRecord[]>();
+
+  const appendTrace = async (row: NewTrace): Promise<TraceRecord> => {
+    const list = listOf(trace, row.conversationId);
+    const key = row.externalMessageId ?? null;
+    if (key !== null) {
+      const existing = list.find((t) => t.externalMessageId === key);
+      if (existing) return existing; // idempotent on the unique key
+    }
+    const record: TraceRecord = {
+      id: randomUUID(),
+      conversationId: row.conversationId,
+      runId: row.runId,
+      role: row.role,
+      content: row.content,
+      toolCalls: row.toolCalls,
+      model: row.model,
+      usage: row.usage,
+      latencyMs: row.latencyMs,
+      externalMessageId: key,
+      interrupted: row.interrupted ?? false,
+      failed: false,
+      createdAt: new Date(now()),
+    };
+    list.push(record);
+    return record;
+  };
+
+  const markRunInterrupted = async (runId: string): Promise<void> => {
+    for (const rows of trace.values()) {
+      for (const row of rows) {
+        if (row.runId === runId) row.interrupted = true;
+      }
+    }
+  };
+
+  const markRunFailed = async (runId: string): Promise<void> => {
+    for (const rows of trace.values()) {
+      for (const row of rows) {
+        if (row.runId !== runId) continue;
+        row.failed = true;
+        row.externalMessageId = null;
+      }
+    }
+  };
+
+  const seen = async (conversationId: string, externalMessageId: string): Promise<boolean> =>
+    listOf(trace, conversationId).some((t) => t.externalMessageId === externalMessageId);
+
+  return { trace, seen, appendTrace, markRunInterrupted, markRunFailed };
+};
+
 /**
- * In-memory ConversationStore: the reference implementation for tests/dev and
+ * In-memory TranscriptStore: the reference implementation for tests/dev and
  * the executable specification for real adapters (see the conformance suite).
  * `now` is injectable so TTL-compaction tests can share one fake clock with
  * the agent (a real DB's now() and the app clock agree the same way).
  */
-export const createInMemoryStore = (opts?: { now?: () => number }): ConversationStore => {
+export const createInMemoryStore = (opts?: { now?: () => number }): TranscriptStore => {
   const now = opts?.now ?? Date.now;
   const messages = new Map<string, MessageRecord[]>();
-  const trace = new Map<string, TraceRecord[]>();
-
-  const messagesOf = (conversationId: string): MessageRecord[] => {
-    let list = messages.get(conversationId);
-    if (!list) {
-      list = [];
-      messages.set(conversationId, list);
-    }
-    return list;
-  };
-  const traceOf = (conversationId: string): TraceRecord[] => {
-    let list = trace.get(conversationId);
-    if (!list) {
-      list = [];
-      trace.set(conversationId, list);
-    }
-    return list;
-  };
+  const { trace, seen, appendTrace, markRunInterrupted, markRunFailed } = createTrace(now);
 
   return {
-    seen: async (conversationId, externalMessageId) =>
-      messagesOf(conversationId).some((m) => m.externalMessageId === externalMessageId),
+    seen,
 
     appendMessage: async (msg: NewMessage) => {
-      const list = messagesOf(msg.conversationId);
+      const list = listOf(messages, msg.conversationId);
       if (msg.externalMessageId != null) {
         const existing = list.find((m) => m.externalMessageId === msg.externalMessageId);
         if (existing) return existing; // idempotent on the unique key
@@ -59,28 +105,12 @@ export const createInMemoryStore = (opts?: { now?: () => number }): Conversation
       return record;
     },
 
-    appendTrace: async (row: NewTrace) => {
-      const record: TraceRecord = {
-        id: randomUUID(),
-        conversationId: row.conversationId,
-        runId: row.runId,
-        role: row.role,
-        content: row.content,
-        toolCalls: row.toolCalls,
-        model: row.model,
-        usage: row.usage,
-        latencyMs: row.latencyMs,
-        interrupted: row.interrupted ?? false,
-        createdAt: new Date(now()),
-      };
-      traceOf(row.conversationId).push(record);
-      return record;
-    },
+    appendTrace,
 
     loadHistory: async (conversationId, opts): Promise<ConversationHistory> => {
       const all = {
-        messages: [...messagesOf(conversationId)],
-        trace: [...traceOf(conversationId)],
+        messages: [...listOf(messages, conversationId)],
+        trace: [...listOf(trace, conversationId)],
       };
       if (opts?.limit != null) {
         all.messages = all.messages.slice(-opts.limit);
@@ -91,17 +121,25 @@ export const createInMemoryStore = (opts?: { now?: () => number }): Conversation
       return all;
     },
 
-    markRunInterrupted: async (runId) => {
-      for (const rows of trace.values()) {
-        for (const row of rows) {
-          if (row.runId === runId) row.interrupted = true;
-        }
-      }
-      for (const rows of messages.values()) {
-        // Messages don't carry runId; interrupted flags on messages are set at
-        // write time by the agent (partial responses). Nothing to do here.
-        void rows;
-      }
+    markRunInterrupted,
+    markRunFailed,
+  };
+};
+
+/** In-memory TraceStore: the trace only, for apps that keep their own transcript. */
+export const createInMemoryTraceStore = (opts?: { now?: () => number }): TraceStore => {
+  const { trace, seen, appendTrace, markRunInterrupted, markRunFailed } = createTrace(
+    opts?.now ?? Date.now
+  );
+
+  return {
+    seen,
+    appendTrace,
+    loadHistory: async (conversationId, opts): Promise<ConversationHistory> => {
+      const rows = [...listOf(trace, conversationId)];
+      return { messages: [], trace: opts?.limit != null ? rows.slice(-opts.limit * 4) : rows };
     },
+    markRunInterrupted,
+    markRunFailed,
   };
 };

@@ -78,6 +78,8 @@ export interface AgentResult {
   interrupted: boolean;
   halted: boolean;
   turns: number;
+  /** The message was already handled (a redelivery): nothing ran. */
+  duplicate: boolean;
   events: AgentEvent[];
 }
 
@@ -128,19 +130,26 @@ export const createAgent = <Ctx = unknown>(config: AgentConfig<Ctx>): Agent<Ctx>
       msg.externalMessageId !== undefined &&
       (await store.seen(msg.conversationId, msg.externalMessageId))
     ) {
-      yield { type: 'done', response: '', interrupted: false, halted: true, turns: 0 };
+      yield {
+        type: 'done',
+        response: '',
+        interrupted: false,
+        halted: true,
+        turns: 0,
+        duplicate: true,
+      };
       return;
     }
 
     // Persist the inbound message BEFORE claiming the lock, so a run that
     // supersedes this one still answers it (fuller-context contract).
-    await store.appendMessage({
+    await store.appendMessage?.({
       conversationId: msg.conversationId,
       role: 'user',
       content: msg.text,
       externalMessageId: msg.externalMessageId ?? null,
     });
-    await store.appendTrace({
+    const userRow = await store.appendTrace({
       conversationId: msg.conversationId,
       runId,
       role: 'user',
@@ -149,7 +158,21 @@ export const createAgent = <Ctx = unknown>(config: AgentConfig<Ctx>): Agent<Ctx>
       model: null,
       usage: null,
       latencyMs: null,
+      externalMessageId: msg.externalMessageId ?? null,
     });
+    // A concurrent delivery of the same message got past seen() too and wrote first: its run
+    // answers it. The store returned that run's row instead of a second one.
+    if (userRow.runId !== runId) {
+      yield {
+        type: 'done',
+        response: '',
+        interrupted: false,
+        halted: true,
+        turns: 0,
+        duplicate: true,
+      };
+      return;
+    }
 
     const lease = await lock.claim(msg.conversationId);
     const signal = msg.signal ? AbortSignal.any([lease.signal, msg.signal]) : lease.signal;
@@ -211,7 +234,7 @@ export const createAgent = <Ctx = unknown>(config: AgentConfig<Ctx>): Agent<Ctx>
       }
       if (preResult.action !== 'continue') {
         const response = preResult.response;
-        await store.appendMessage({
+        await store.appendMessage?.({
           conversationId: msg.conversationId,
           role: 'assistant',
           content: response,
@@ -236,6 +259,8 @@ export const createAgent = <Ctx = unknown>(config: AgentConfig<Ctx>): Agent<Ctx>
 
       // ── Context assembly: replay the trace with compaction + packing ─────
       const history = await store.loadHistory(msg.conversationId);
+      // A failed run's message comes back as a new run when it is redelivered.
+      const trace = history.trace.filter((t) => !t.failed);
       const tools = config.tools ?? [];
       const budget = computeBudget({
         contextWindow: config.provider.contextWindow(config.model),
@@ -251,7 +276,7 @@ export const createAgent = <Ctx = unknown>(config: AgentConfig<Ctx>): Agent<Ctx>
         log,
       };
       const packed = await replayTranscript({
-        trace: history.trace,
+        trace,
         tools,
         now: now(),
         currentRunId: runId,
@@ -339,7 +364,7 @@ export const createAgent = <Ctx = unknown>(config: AgentConfig<Ctx>): Agent<Ctx>
 
       // ── Persist the user-facing reply ────────────────────────────────────
       if (finalText.length > 0) {
-        await store.appendMessage({
+        await store.appendMessage?.({
           conversationId: msg.conversationId,
           role: 'assistant',
           content: finalText,
@@ -364,7 +389,7 @@ export const createAgent = <Ctx = unknown>(config: AgentConfig<Ctx>): Agent<Ctx>
       if (isAbortError(err)) {
         if (delivered.length > 0) {
           // History must match what the user actually saw: persist the partial.
-          await store.appendMessage({
+          await store.appendMessage?.({
             conversationId: msg.conversationId,
             role: 'assistant',
             content: delivered,
@@ -397,6 +422,10 @@ export const createAgent = <Ctx = unknown>(config: AgentConfig<Ctx>): Agent<Ctx>
           turns: turnsSeen,
         };
       } else {
+        // Released, so the transport's retry of this message runs instead of being skipped.
+        await store.markRunFailed(runId).catch((markErr: unknown) => {
+          log.error('could not mark the run failed', { runId, err: markErr });
+        });
         yield { type: 'error', message: err instanceof Error ? err.message : String(err) };
         throw err;
       }
@@ -416,6 +445,7 @@ export const createAgent = <Ctx = unknown>(config: AgentConfig<Ctx>): Agent<Ctx>
           interrupted: ev.interrupted,
           halted: ev.halted,
           turns: ev.turns,
+          duplicate: ev.duplicate === true,
           events,
         };
       }

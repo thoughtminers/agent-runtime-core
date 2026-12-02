@@ -27,6 +27,8 @@ export type {
   NewTrace,
   ToolCallEntry,
   TraceRecord,
+  TraceStore,
+  TranscriptStore,
 } from './types/store.js';
 export type { AnyTool, CompactionPolicy, LazyTool, Tool, ToolOutcome } from './types/tools.js';
 export type { ContentPart, JSONSchema, ToolCall, Turn } from './types/turns.js';
@@ -64,8 +66,8 @@ export {
   type MockProvider,
   type MockProviderOptions,
 } from './provider/mock.js';
-export { runStoreConformance } from './store/conformance.js';
-export { createInMemoryStore } from './store/memory.js';
+export { runStoreConformance, runTraceStoreConformance } from './store/conformance.js';
+export { createInMemoryStore, createInMemoryTraceStore } from './store/memory.js';
 export {
   consoleLogger,
   isAbortError,
