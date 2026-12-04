@@ -29,6 +29,9 @@ a small interface.
 
 ## Quick taste
 
+`system` is a string, or `SystemBlock[]` when part of it should be cached across requests:
+`[{ text: shared, cache: '1h' }, { text: perUser }]`.
+
 ```ts
 import { createAgent, createInMemoryLock } from '@thoughtminers/agent-runtime-core';
 import { createAnthropicProvider } from '@thoughtminers/agent-runtime-anthropic';

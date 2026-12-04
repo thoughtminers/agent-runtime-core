@@ -31,10 +31,23 @@ export interface ToolSpec {
   inputSchema: JSONSchema;
 }
 
+/**
+ * One part of a system prompt. `cache` ends a cached prefix after this block: `true` with the
+ * provider's default lifetime, `'1h'` for an hour. Put what every request shares first and
+ * cache it; per-request text after it stays uncached.
+ */
+export interface SystemBlock {
+  text: string;
+  cache?: true | '1h';
+}
+
+/** A plain string is one block, cached as a whole. */
+export type SystemPrompt = string | SystemBlock[];
+
 export interface GenerateRequest {
   model: string;
   maxOutputTokens: number;
-  system?: string;
+  system?: SystemPrompt;
   /** Never contains role:'system' turns — system travels separately. */
   turns: Turn[];
   tools?: ToolSpec[];

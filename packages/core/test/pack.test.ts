@@ -105,6 +105,33 @@ test('computeBudget subtracts system, output, tools, and the safety margin', () 
   assert.ok(budget > 7_800 && budget < 8_000, `unexpected budget ${budget}`);
 });
 
+test('computeBudget counts system blocks like the same text as one string', () => {
+  const opts = { contextWindow: 10_000, maxOutputTokens: 1_000, toolSpecs: [], safetyMargin: 0.1 };
+  assert.equal(
+    computeBudget({
+      ...opts,
+      system: [{ text: 'x'.repeat(200), cache: '1h' }, { text: 'x'.repeat(200) }],
+    }),
+    computeBudget({ ...opts, system: 'x'.repeat(400) })
+  );
+});
+
+test('agent passes system blocks from a ctx function to the provider unchanged', async () => {
+  const provider = createMockProvider({ turns: [mockTextTurn('hi')] });
+  const agent = createAgent<{ name: string }>({
+    provider,
+    model: 'm',
+    system: ({ name }) => [{ text: 'shared', cache: '1h' }, { text: `for ${name}` }],
+    store: createInMemoryStore(),
+    log: silentLogger,
+  });
+  await agent.handle({ conversationId: 'c1', text: 'hello', ctx: { name: 'Sam' } });
+  assert.deepEqual(provider.requests[0]!.system, [
+    { text: 'shared', cache: '1h' },
+    { text: 'for Sam' },
+  ]);
+});
+
 test('agent end-to-end: ttl tool result decays between runs (injected clock)', async () => {
   let clock = 1_000_000;
   const cached: AnyTool = {

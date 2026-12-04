@@ -1,18 +1,58 @@
 import type Anthropic from '@anthropic-ai/sdk';
-import type { ContentPart, ToolSpec, Turn } from '@thoughtminers/agent-runtime-core';
+import type {
+  ContentPart,
+  SystemBlock,
+  SystemPrompt,
+  ToolSpec,
+  Turn,
+} from '@thoughtminers/agent-runtime-core';
 
 /**
  * Render provider-neutral turns to the Anthropic Messages wire format.
  * Contracts:
- *  - prompt caching: cache_control ephemeral goes on the LAST system block;
+ *  - prompt caching: a string system prompt is one block with cache_control ephemeral on it;
+ *    blocks carry cache_control only where `cache` asks for it;
  *  - consecutive tool_result turns are grouped into ONE user message
  *    (the parallel-tool answer contract — the API rejects orphans).
  */
 
-export const renderSystem = (system: string | undefined): Anthropic.TextBlockParam[] | undefined =>
-  system === undefined || system === ''
-    ? undefined
-    : [{ type: 'text', text: system, cache_control: { type: 'ephemeral' } }];
+// The API's own limits: 4 breakpoints per request, and a 1h entry never after a 5m one.
+const MAX_CACHE_BREAKPOINTS = 4;
+
+const cacheControl = (cache: SystemBlock['cache']): Anthropic.CacheControlEphemeral | undefined =>
+  cache === '1h' ? { type: 'ephemeral', ttl: '1h' } : cache ? { type: 'ephemeral' } : undefined;
+
+const checkBreakpoints = (blocks: SystemBlock[]): void => {
+  const cached = blocks.filter((b) => b.cache);
+  if (cached.length > MAX_CACHE_BREAKPOINTS) {
+    throw new Error(
+      `system has ${cached.length} cached blocks; Anthropic allows ${MAX_CACHE_BREAKPOINTS}`
+    );
+  }
+  const firstDefault = cached.findIndex((b) => b.cache === true);
+  if (firstDefault !== -1 && cached.slice(firstDefault).some((b) => b.cache === '1h')) {
+    throw new Error("system has a '1h' cached block after a default one; put '1h' blocks first");
+  }
+};
+
+export const renderSystem = (
+  system: SystemPrompt | undefined
+): Anthropic.TextBlockParam[] | undefined => {
+  if (system === undefined) return undefined;
+  if (typeof system === 'string') {
+    return system === ''
+      ? undefined
+      : [{ type: 'text', text: system, cache_control: { type: 'ephemeral' } }];
+  }
+  // The API rejects an empty text block.
+  const blocks = system.filter((b) => b.text !== '');
+  if (blocks.length === 0) return undefined;
+  checkBreakpoints(blocks);
+  return blocks.map((b) => {
+    const cache_control = cacheControl(b.cache);
+    return { type: 'text', text: b.text, ...(cache_control ? { cache_control } : {}) };
+  });
+};
 
 export const renderTools = (tools: ToolSpec[] | undefined): Anthropic.Tool[] | undefined =>
   tools === undefined || tools.length === 0

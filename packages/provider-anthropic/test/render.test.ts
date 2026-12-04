@@ -13,6 +13,40 @@ test('system: single block with cache_control ephemeral on the last (only) block
   assert.equal(renderSystem(''), undefined);
 });
 
+test('system blocks: cache_control only where asked, 1h ttl passed through', () => {
+  const system = renderSystem([
+    { text: 'shared', cache: '1h' },
+    { text: 'also shared', cache: true },
+    { text: 'per request' },
+  ]);
+  assert.deepEqual(system, [
+    { type: 'text', text: 'shared', cache_control: { type: 'ephemeral', ttl: '1h' } },
+    { type: 'text', text: 'also shared', cache_control: { type: 'ephemeral' } },
+    { type: 'text', text: 'per request' },
+  ]);
+});
+
+test('system blocks: empty blocks dropped, none left means no system', () => {
+  assert.deepEqual(renderSystem([{ text: '' }, { text: 'x', cache: true }]), [
+    { type: 'text', text: 'x', cache_control: { type: 'ephemeral' } },
+  ]);
+  assert.equal(renderSystem([]), undefined);
+  assert.equal(renderSystem([{ text: '', cache: '1h' }]), undefined);
+});
+
+test('system blocks: more than 4 breakpoints, or 1h after a default one, throws', () => {
+  const five = Array.from({ length: 5 }, (_, i) => ({ text: `b${i}`, cache: true as const }));
+  assert.throws(() => renderSystem(five), /4/);
+  assert.throws(
+    () =>
+      renderSystem([
+        { text: 'a', cache: true },
+        { text: 'b', cache: '1h' },
+      ]),
+    /'1h'/
+  );
+});
+
 test('tools: name/description/input_schema mapping', () => {
   const tools = renderTools([
     { name: 't', description: 'd', inputSchema: { type: 'object', properties: {} } },

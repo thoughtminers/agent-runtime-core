@@ -1,4 +1,4 @@
-import type { ToolSpec } from '../types/provider.js';
+import type { SystemPrompt, ToolSpec } from '../types/provider.js';
 import type { Turn } from '../types/turns.js';
 
 /**
@@ -8,11 +8,15 @@ import type { Turn } from '../types/turns.js';
  */
 export const estimateTokens = (text: string): number => Math.ceil(text.length / 4);
 
+/** The whole system prompt as one string, blocks joined in order. */
+export const systemText = (system: SystemPrompt): string =>
+  typeof system === 'string' ? system : system.map((b) => b.text).join('');
+
 export const estimateTurnTokens = (turn: Turn): number => estimateTokens(JSON.stringify(turn));
 
 export interface BudgetOptions {
   contextWindow: number;
-  system: string;
+  system: SystemPrompt;
   maxOutputTokens: number;
   toolSpecs: ToolSpec[];
   /** Fraction of the window held back as slack for the estimator. */
@@ -27,6 +31,10 @@ export const computeBudget = (opts: BudgetOptions): number => {
   const margin = Math.floor(opts.contextWindow * opts.safetyMargin);
   const toolTokens = estimateTokens(JSON.stringify(opts.toolSpecs));
   const budget =
-    opts.contextWindow - estimateTokens(opts.system) - opts.maxOutputTokens - toolTokens - margin;
+    opts.contextWindow -
+    estimateTokens(systemText(opts.system)) -
+    opts.maxOutputTokens -
+    toolTokens -
+    margin;
   return Math.max(budget, 0);
 };

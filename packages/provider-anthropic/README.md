@@ -18,8 +18,12 @@ const provider = createAnthropicProvider({
 
 What it does for you:
 
-- **Prompt caching**: `cache_control: { type: 'ephemeral' }` on the last system
-  block, every request.
+- **Prompt caching**: a string `system` is one block with
+  `cache_control: { type: 'ephemeral' }`, every request. Pass `SystemBlock[]` to choose the
+  breakpoints: `cache: true` (default lifetime) or `cache: '1h'` on a block caches everything up
+  to it; blocks without `cache` aren't cached. Put what every request shares first, per-request
+  text after. At most 4 cached blocks, and `'1h'` ones before `true` ones (the API's rules;
+  breaking them throws).
 - **Parallel-tool contract**: consecutive `tool_result` turns render into ONE
   user message (the API rejects orphans).
 - **Abort**: the caller's `AbortSignal` aborts the underlying request; errors

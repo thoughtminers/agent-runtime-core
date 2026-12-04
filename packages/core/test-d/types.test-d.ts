@@ -3,7 +3,7 @@
  * Every @ts-expect-error line FAILS the build if the illegal state ever
  * becomes representable.
  */
-import type { LazyTool, PostHook, PreHook, Tool } from '../dist/index.js';
+import type { LazyTool, PostHook, PreHook, SystemBlock, Tool } from '../dist/index.js';
 
 // ── Lazyload purity: LazyContext exposes no state, no store, no llm ────────
 export const lazyToolCannotTouchState: LazyTool = {
@@ -101,3 +101,8 @@ void transcriptStore.appendMessage({
 });
 // Both kinds are agent stores.
 export const stores: ConversationStore[] = [traceStore, transcriptStore];
+
+// ── System blocks: a cache lifetime is the default (true) or '1h', nothing else ──
+export const cachedForAnHour: SystemBlock = { text: 'shared', cache: '1h' };
+// @ts-expect-error — '5m' is the default; write cache: true
+export const fiveMinutes: SystemBlock = { text: 'shared', cache: '5m' };

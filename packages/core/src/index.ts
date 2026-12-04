@@ -16,6 +16,8 @@ export type {
   Provider,
   ProviderEvent,
   StopReason,
+  SystemBlock,
+  SystemPrompt,
   ToolSpec,
   Usage,
 } from './types/provider.js';
@@ -45,7 +47,7 @@ export {
 } from './agent.js';
 
 // ── Building blocks ──────────────────────────────────────────────────────
-export { computeBudget, estimateTokens, estimateTurnTokens } from './context/budget.js';
+export { computeBudget, estimateTokens, estimateTurnTokens, systemText } from './context/budget.js';
 export {
   expandAndCompact,
   packByBudget,

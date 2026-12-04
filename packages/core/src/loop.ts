@@ -1,7 +1,7 @@
 import { collectStreaming } from './generate.js';
 import type { AgentEvent } from './types/events.js';
 import type { StepContext } from './types/hooks.js';
-import type { Provider, StopReason, ToolSpec, Usage } from './types/provider.js';
+import type { Provider, StopReason, SystemPrompt, ToolSpec, Usage } from './types/provider.js';
 import type { ToolCallEntry } from './types/store.js';
 import type { AnyTool } from './types/tools.js';
 import type { Turn } from './types/turns.js';
@@ -23,7 +23,7 @@ export interface LoopDeps<Ctx> {
   provider: Provider;
   model: string;
   maxOutputTokens: number;
-  system: string;
+  system: SystemPrompt;
   /** Context assembled by the agent (history replay + current input). */
   initialTurns: Turn[];
   tools: AnyTool<Ctx>[];

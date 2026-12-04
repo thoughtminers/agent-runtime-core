@@ -24,7 +24,7 @@ import type {
   StepContext,
 } from './types/hooks.js';
 import type { Lock } from './types/lock.js';
-import type { Provider } from './types/provider.js';
+import type { Provider, SystemPrompt } from './types/provider.js';
 import type { ConversationStore } from './types/store.js';
 import type { AnyTool } from './types/tools.js';
 import type { Turn } from './types/turns.js';
@@ -44,7 +44,7 @@ export interface AgentConfig<Ctx = unknown> {
   model: string;
   /** Default 4096. */
   maxOutputTokens?: number;
-  system: string | ((ctx: Ctx) => string | Promise<string>);
+  system: SystemPrompt | ((ctx: Ctx) => SystemPrompt | Promise<SystemPrompt>);
   tools?: AnyTool<Ctx>[];
   preHooks?: PreHook<Ctx>[];
   postHooks?: PostHook<Ctx>[];

@@ -1,6 +1,6 @@
 {
   "name": "@thoughtminers/agent-runtime-core",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Zero-dependency LLM agent harness: streaming loop, hooks, tools, replay-time compaction, per-conversation locking.",
   "license": "MIT",
   "repository": {

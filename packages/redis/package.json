@@ -1,6 +1,6 @@
 {
   "name": "@thoughtminers/agent-runtime-redis",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "Redis cross-instance supersede Lock adapter for @thoughtminers/agent-runtime-core (client-agnostic via a structural RedisLike interface).",
   "license": "MIT",
   "repository": {
