@@ -32,6 +32,10 @@ a small interface.
 `system` is a string, or `SystemBlock[]` when part of it should be cached across requests:
 `[{ text: shared, cache: '1h' }, { text: perUser }]`.
 
+**0.3.0 breaking change for custom providers and hooks:** `GenerateRequest.system` is now
+`string | SystemBlock[]`. A provider that sends it as a string must handle blocks (or flatten
+them with `systemText()`). A plain string `system` behaves exactly as before.
+
 ```ts
 import { createAgent, createInMemoryLock } from '@thoughtminers/agent-runtime-core';
 import { createAnthropicProvider } from '@thoughtminers/agent-runtime-anthropic';

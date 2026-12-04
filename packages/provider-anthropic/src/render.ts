@@ -44,7 +44,11 @@ export const renderSystem = (
       ? undefined
       : [{ type: 'text', text: system, cache_control: { type: 'ephemeral' } }];
   }
-  // The API rejects an empty text block.
+  // The API rejects an empty text block. One that carries `cache` can't be dropped without
+  // losing its breakpoint, so that is the caller's mistake to fix.
+  if (system.some((b) => b.text === '' && b.cache)) {
+    throw new Error('system has an empty block with cache; put cache on a block with text');
+  }
   const blocks = system.filter((b) => b.text !== '');
   if (blocks.length === 0) return undefined;
   checkBreakpoints(blocks);

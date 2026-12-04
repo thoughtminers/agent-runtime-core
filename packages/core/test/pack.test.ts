@@ -112,7 +112,7 @@ test('computeBudget counts system blocks like the same text as one string', () =
       ...opts,
       system: [{ text: 'x'.repeat(200), cache: '1h' }, { text: 'x'.repeat(200) }],
     }),
-    computeBudget({ ...opts, system: 'x'.repeat(400) })
+    computeBudget({ ...opts, system: `${'x'.repeat(200)}\n\n${'x'.repeat(200)}` })
   );
 });
 

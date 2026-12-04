@@ -8,9 +8,9 @@ import type { Turn } from '../types/turns.js';
  */
 export const estimateTokens = (text: string): number => Math.ceil(text.length / 4);
 
-/** The whole system prompt as one string, blocks joined in order. */
+/** The whole system prompt as one string, blocks in order, a blank line between them. */
 export const systemText = (system: SystemPrompt): string =>
-  typeof system === 'string' ? system : system.map((b) => b.text).join('');
+  typeof system === 'string' ? system : system.map((b) => b.text).join('\n\n');
 
 export const estimateTurnTokens = (turn: Turn): number => estimateTokens(JSON.stringify(turn));
 

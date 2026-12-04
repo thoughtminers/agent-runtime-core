@@ -31,7 +31,16 @@ test('system blocks: empty blocks dropped, none left means no system', () => {
     { type: 'text', text: 'x', cache_control: { type: 'ephemeral' } },
   ]);
   assert.equal(renderSystem([]), undefined);
-  assert.equal(renderSystem([{ text: '', cache: '1h' }]), undefined);
+  assert.equal(renderSystem([{ text: '' }]), undefined);
+});
+
+test('system blocks: an empty block with cache throws rather than losing its breakpoint', () => {
+  assert.throws(() => renderSystem([{ text: 'x' }, { text: '', cache: '1h' }]), /empty block/);
+});
+
+test('system blocks: exactly 4 breakpoints are accepted', () => {
+  const four = Array.from({ length: 4 }, (_, i) => ({ text: `b${i}`, cache: true as const }));
+  assert.equal(renderSystem(four)?.length, 4);
 });
 
 test('system blocks: more than 4 breakpoints, or 1h after a default one, throws', () => {
